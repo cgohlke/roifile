@@ -6,6 +6,12 @@
 
 """Roifile package setuptools script."""
 
+import os
+
+os.environ['SETUPTOOLS_SCM_IGNORE_VCS_ROOTS'] = os.path.realpath(
+    os.path.dirname(os.path.abspath(__file__))
+)
+
 import re
 import sys
 
@@ -62,7 +68,7 @@ if 'sdist' in sys.argv:
         fh.write(fix_docstring_examples(readme))
 
     license = search(
-        r'(# Copyright.*?(?:\r\n|\r|\n))(?:\r\n|\r|\n)+""',
+        r'(# Copyright.*?(?:\r\n|\r|\n))(?:\r\n|\r|\n)',
         code,
         re.MULTILINE | re.DOTALL,
     )
@@ -113,13 +119,17 @@ setup(
     platforms=['any'],
     classifiers=[
         'Development Status :: 4 - Beta',
-        'Intended Audience :: Science/Research',
         'Intended Audience :: Developers',
+        'Intended Audience :: Science/Research',
         'Operating System :: OS Independent',
         'Programming Language :: Python :: 3 :: Only',
         'Programming Language :: Python :: 3.12',
         'Programming Language :: Python :: 3.13',
         'Programming Language :: Python :: 3.14',
         'Programming Language :: Python :: 3.15',
+        'Topic :: Scientific/Engineering :: Bio-Informatics',
+        'Topic :: Scientific/Engineering :: Image Processing',
+        'Topic :: Software Development :: Libraries',
+        'Typing :: Typed',
     ],
 )
