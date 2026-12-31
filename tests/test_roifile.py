@@ -1,6 +1,6 @@
 # test_roifile.py
 
-# Copyright (c) 2020-2026, Christoph Gohlke
+# Copyright (c) 2020-2027, Christoph Gohlke
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -27,26 +27,34 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+# Any code or documentation derived from this source or its documentation,
+# including ports, translations, and reimplementations, whether produced by
+# humans or AI, MUST retain the above copyright notice and the license text.
+
 """Unittests for the roifile package.
 
-:Version: 2026.11.6
+:Version: 2027.1.1
 
 """
 
-import contextlib
+from __future__ import annotations
+
 import glob
 import io
 import os
 import pathlib
 import pickle
 import sys
-from collections.abc import Iterator
-from typing import Any
+from typing import TYPE_CHECKING
 
 import numpy
 import pytest
 from matplotlib import pyplot
 from numpy import array_equal  # faster than numpy.testing.assert_array_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import Any
 
 import roifile
 from roifile import (
@@ -86,21 +94,20 @@ def test_read_zip_file() -> None:
         str(roi)
 
 
-def test_write_zip_file() -> None:
+def test_write_zip_file(tmp_path: pathlib.Path) -> None:
     """Test writing ROIs to a ZIP file."""
     rois: Any = ImagejRoi.fromfile(DATA / 'ijzip.zip')
 
-    with contextlib.suppress(OSError):
-        os.remove('_test.zip')
+    fname = tmp_path / '_test1.zip'
+    roiwrite(fname, rois)
+    assert roiread(fname) == rois
 
-    def roi_iter() -> Iterator[ImagejRoi]:
-        yield from rois
-
-    roiwrite('_test.zip', roi_iter())
-    assert roiread('_test.zip') == rois
+    fname = tmp_path / '_test2.zip'
+    roiwrite(fname, rois, name=[str(i) for i in range(len(rois))])
+    assert roiread(fname) == rois
 
     with pytest.raises(ValueError, match='only be written to ZIP'):
-        roiwrite('_test.roi', rois)
+        roiwrite(tmp_path / '_test.roi', rois)
 
 
 def test_read_tiff_file() -> None:
@@ -302,7 +309,7 @@ def test_min_int_coord_parameter() -> None:
 
 
 @pytest.mark.parametrize('kind', ['uint8', 'uint16', 'float32', 'rgb'])
-def test_image_subtype(kind: str) -> None:
+def test_image_subtype(kind: str, tmp_path: pathlib.Path) -> None:
     """Test creating IMAGE subtype ROI."""
     image: numpy.ndarray
     if kind == 'rgb':
@@ -320,7 +327,7 @@ def test_image_subtype(kind: str) -> None:
     roi.image_opacity = 128
     roi.image = image
 
-    with open(f'{kind}.roi', 'wb') as fh:
+    with open(tmp_path / f'{kind}.roi', 'wb') as fh:
         fh.write(roi.tobytes())
 
     assert roi.subtype == ROI_SUBTYPE.IMAGE
@@ -384,7 +391,7 @@ def test_properties() -> None:
     assert len(rois) == 8
 
     for roi in rois:
-        roi.props.endswith('\n')
+        assert roi.props.endswith('\n')
         assert roi == ImagejRoi.frombytes(roi.tobytes())
         roi.coordinates()
         str(roi)
@@ -425,17 +432,6 @@ def test_properties() -> None:
     assert 'BY: 98\nBool: false\n' in roi.props  # sorted by key
 
 
-def test_zipfile() -> None:
-    """Test ROIs from ZIP file."""
-    rois = ImagejRoi.fromfile(DATA / 'ijzip.zip')
-    assert isinstance(rois, list)
-    assert len(rois) == 7
-    for roi in rois:
-        assert roi == ImagejRoi.frombytes(roi.tobytes())
-        roi.coordinates()
-        str(roi)
-
-
 def test_pickle() -> None:
     """Test pickling ROI."""
     rois = ImagejRoi.fromfile(DATA / 'ijzip.zip')
@@ -467,32 +463,17 @@ def test_issue_7() -> None:
     assert roi.subpixel_coordinates[0, 1] == 42215.0
 
 
-def test_issue_9() -> None:
+def test_issue_9(tmp_path: pathlib.Path) -> None:
     """Test issue #9: roiwrite with iterable input."""
-    # re-write ROIs to a ZIP file
     rois: Any = ImagejRoi.fromfile(DATA / 'ijzip.zip')
     assert len(rois) == 7
 
-    # write list
-    with contextlib.suppress(OSError):
-        os.remove('_test.zip')
-    roiwrite('_test.zip', rois)
-    assert roiread('_test.zip') == rois
-
-    # provide names
-    with contextlib.suppress(OSError):
-        os.remove('_test.zip')
-    roiwrite('_test.zip', rois, name=[str(i) for i in range(len(rois))])
-    assert roiread('_test.zip') == rois
-
-    # write generator, issue #9
     def roi_iter() -> Iterator[ImagejRoi]:
         yield from rois
 
-    with contextlib.suppress(OSError):
-        os.remove('_test.zip')
-    roiwrite('_test.zip', roi_iter())
-    assert roiread('_test.zip') == rois
+    fname = tmp_path / '_test.zip'
+    roiwrite(fname, roi_iter())
+    assert roiread(fname) == rois
 
 
 def test_latin1_name_recovery() -> None:
@@ -561,7 +542,7 @@ def test_group_number_mixed_values() -> None:
         assert restored_roi == original_roi
 
 
-def test_group_number_zip_file() -> None:
+def test_group_number_zip_file(tmp_path: pathlib.Path) -> None:
     """Test writing and reading ROIs with group numbers > 255 to/from ZIP."""
     # create ROIs with various group numbers
     rois = []
@@ -575,13 +556,11 @@ def test_group_number_zip_file() -> None:
         rois.append(roi)
 
     # write to ZIP file
-    with contextlib.suppress(OSError):
-        os.remove('_test.zip')
-
-    roiwrite('_test.zip', rois)
+    fname = tmp_path / '_test.zip'
+    roiwrite(fname, rois)
 
     # read back from ZIP file
-    restored_rois = roiread('_test.zip')
+    restored_rois = roiread(fname)
     assert isinstance(restored_rois, list)
 
     # verify all ROIs and their group numbers are preserved
@@ -630,7 +609,7 @@ def test_glob_zip(filename: str) -> None:
     for roi in rois:
         str(roi)
         roi.plot(show=False)
-    pyplot.close()
+        pyplot.close()
 
 
 if __name__ == '__main__':
@@ -642,4 +621,5 @@ if __name__ == '__main__':
     argv.append('--cov-report=html')
     argv.append('--cov=roifile')
     argv.append('--verbose')
+    argv.extend(['-p', 'no:asyncio'])
     sys.exit(pytest.main(argv))
