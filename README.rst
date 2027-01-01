@@ -5,14 +5,14 @@ Read and write ImageJ ROI format
 ================================
 
 Roifile is a Python library to read, write, create, and plot `ImageJ`_ ROIs,
-an undocumented and ImageJ application specific format to store regions of
+an undocumented and ImageJ-specific format to store regions of
 interest, geometric shapes, paths, text, and whatnot for image overlays.
 
 .. _ImageJ: https://imagej.net
 
 :Author: `Christoph Gohlke <https://www.cgohlke.com>`_
 :License: BSD-3-Clause
-:Version: 2026.11.6
+:Version: 2027.1.1
 :DOI: `10.5281/zenodo.6941603 <https://doi.org/10.5281/zenodo.6941603>`_
 
 Quickstart
@@ -35,14 +35,18 @@ Requirements
 This revision was tested with the following requirements and dependencies
 (other versions may work):
 
-- `CPython <https://www.python.org>`_ 3.12.10, 3.13.17, 3.14.10, 3.15.2 64-bit
-- `Numpy <https://pypi.org/project/numpy>`_ 2.5.4
-- `Tifffile <https://pypi.org/project/tifffile/>`_ 2026.9.20 (optional)
-- `Imagecodecs <https://pypi.org/project/imagecodecs/>`_ 2026.10.10 (optional)
+- `CPython <https://www.python.org>`_ 3.12.10, 3.13.17, 3.14.11, 3.15.3 64-bit
+- `Numpy <https://pypi.org/project/numpy>`_ 2.6.0
+- `Tifffile <https://pypi.org/project/tifffile/>`_ 2027.1.1 (optional)
+- `Imagecodecs <https://pypi.org/project/imagecodecs/>`_ 2027.1.1 (optional)
 - `Matplotlib <https://pypi.org/project/matplotlib/>`_ 3.11.2 (optional)
 
 Revisions
 ---------
+
+2027.1.1
+
+- Improve type annotations and documentation.
 
 2026.11.6
 
@@ -87,7 +91,7 @@ Notes
 -----
 
 The ImageJ ROI format cannot store integer coordinate values outside the
-range of -5000..60536.
+range of -5000..60535.
 
 Refer to the ImageJ `RoiDecoder.java
 <https://github.com/imagej/ImageJ/blob/master/ij/io/RoiDecoder.java>`_
@@ -173,7 +177,7 @@ Read the ROIs from the ZIP file:
     >>> rois = roiread('_test.zip')
     >>> assert len(rois) == 2 and rois[0] == roi and rois[1].name == 'test'
 
-Write the ROIs to an ImageJ formatted TIFF file:
+Write the ROIs to an ImageJ-formatted TIFF file:
 
 .. code-block:: python
 
@@ -186,15 +190,15 @@ Write the ROIs to an ImageJ formatted TIFF file:
     ...     metadata={'Overlays': [roi.tobytes(), roi2.tobytes()]},
     ... )
 
-Read the ROIs embedded in an ImageJ formatted TIFF file:
+Read the ROIs embedded in an ImageJ-formatted TIFF file:
 
 .. code-block:: python
 
     >>> rois = roiread('_test.tif')
     >>> assert len(rois) == 2 and rois[0] == roi and rois[1].name == 'test'
 
-View the overlays stored in a ROI, ZIP, or TIFF file from the command line::
+View the overlays stored in an ROI, ZIP, or TIFF file from the command line::
 
     python -m roifile _test.roi
 
-For an advanced example, see `roifile_demo.py` in the source distribution.
+For an advanced example, see ``roifile_demo.py`` in the source distribution.
