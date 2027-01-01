@@ -4,6 +4,10 @@
 Revisions
 =========
 
+2027.1.1
+
+- Improve type annotations and documentation.
+
 2026.11.6
 
 - Fix undefined enum values overwriting UNKNOWN member value (breaking).
