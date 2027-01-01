@@ -1,6 +1,6 @@
 # roifile.py
 
-# Copyright (c) 2020-2026, Christoph Gohlke
+# Copyright (c) 2020-2027, Christoph Gohlke
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -29,17 +29,21 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+# Any code or documentation derived from this source or its documentation,
+# including ports, translations, and reimplementations, whether produced by
+# humans or AI, MUST retain the above copyright notice and the license text.
+
 """Read and write ImageJ ROI format.
 
 Roifile is a Python library to read, write, create, and plot `ImageJ`_ ROIs,
-an undocumented and ImageJ application specific format to store regions of
+an undocumented and ImageJ-specific format to store regions of
 interest, geometric shapes, paths, text, and whatnot for image overlays.
 
 .. _ImageJ: https://imagej.net
 
 :Author: `Christoph Gohlke <https://www.cgohlke.com>`_
 :License: BSD-3-Clause
-:Version: 2026.11.6
+:Version: 2027.1.1
 :DOI: `10.5281/zenodo.6941603 <https://doi.org/10.5281/zenodo.6941603>`_
 
 Quickstart
@@ -62,14 +66,18 @@ Requirements
 This revision was tested with the following requirements and dependencies
 (other versions may work):
 
-- `CPython <https://www.python.org>`_ 3.12.10, 3.13.17, 3.14.10, 3.15.2 64-bit
-- `Numpy <https://pypi.org/project/numpy>`_ 2.5.4
-- `Tifffile <https://pypi.org/project/tifffile/>`_ 2026.9.20 (optional)
-- `Imagecodecs <https://pypi.org/project/imagecodecs/>`_ 2026.10.10 (optional)
+- `CPython <https://www.python.org>`_ 3.12.10, 3.13.17, 3.14.11, 3.15.3 64-bit
+- `Numpy <https://pypi.org/project/numpy>`_ 2.6.0
+- `Tifffile <https://pypi.org/project/tifffile/>`_ 2027.1.1 (optional)
+- `Imagecodecs <https://pypi.org/project/imagecodecs/>`_ 2027.1.1 (optional)
 - `Matplotlib <https://pypi.org/project/matplotlib/>`_ 3.11.2 (optional)
 
 Revisions
 ---------
+
+2027.1.1
+
+- Improve type annotations and documentation.
 
 2026.11.6
 
@@ -114,7 +122,7 @@ Notes
 -----
 
 The ImageJ ROI format cannot store integer coordinate values outside the
-range of -5000..60536.
+range of -5000..60535.
 
 Refer to the ImageJ `RoiDecoder.java
 <https://github.com/imagej/ImageJ/blob/master/ij/io/RoiDecoder.java>`_
@@ -186,7 +194,7 @@ Read the ROIs from the ZIP file:
 >>> rois = roiread('_test.zip')
 >>> assert len(rois) == 2 and rois[0] == roi and rois[1].name == 'test'
 
-Write the ROIs to an ImageJ formatted TIFF file:
+Write the ROIs to an ImageJ-formatted TIFF file:
 
 >>> import numpy
 >>> import tifffile
@@ -197,22 +205,22 @@ Write the ROIs to an ImageJ formatted TIFF file:
 ...     metadata={'Overlays': [roi.tobytes(), roi2.tobytes()]},
 ... )
 
-Read the ROIs embedded in an ImageJ formatted TIFF file:
+Read the ROIs embedded in an ImageJ-formatted TIFF file:
 
 >>> rois = roiread('_test.tif')
 >>> assert len(rois) == 2 and rois[0] == roi and rois[1].name == 'test'
 
-View the overlays stored in a ROI, ZIP, or TIFF file from the command line::
+View the overlays stored in an ROI, ZIP, or TIFF file from the command line::
 
     python -m roifile _test.roi
 
-For an advanced example, see `roifile_demo.py` in the source distribution.
+For an advanced example, see ``roifile_demo.py`` in the source distribution.
 
 """
 
 from __future__ import annotations
 
-__version__ = '2026.11.6'
+__version__ = '2027.1.1'
 
 __all__ = [
     'ROI_COLOR_NONE',
@@ -236,7 +244,7 @@ import struct
 import sys
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, override
 
 import numpy
 
@@ -264,13 +272,18 @@ def roiread(
             Path to ROI, ZIP, or TIFF file.
         min_int_coord:
             Minimum integer coordinate value for unwrapping.
-            Default is -5000 (ImageJ standard).
+            Defaults to ``-5000`` (ImageJ standard).
         maxsize:
-            Maximum file size to read in bytes.
+            Maximum size in bytes of file or ZIP entry.
 
     Returns:
-        Single ImagejRoi instance for .roi files,
-        or list of ImagejRoi instances for .zip and .tif files.
+        Single ROI for ``.roi`` files,
+        or list of ROIs for ``.zip`` and ``.tif`` files.
+
+    Raises:
+        ValueError:
+            File or ZIP entry is larger than ``maxsize``,
+            or data is not valid ImageJ ROI data.
 
     """
     return ImagejRoi.fromfile(
@@ -288,19 +301,27 @@ def roiwrite(
 ) -> None:
     """Write ImagejRoi instance(s) to ROI or ZIP file.
 
-    Write an ImagejRoi instance to a ROI file or write a sequence of ImagejRoi
-    instances to a ZIP file. Existing ZIP files are opened for append.
+    Write one :py:class:`ImagejRoi` to an ROI file or several to a ZIP file.
+    Existing ZIP files are opened for append by default.
 
     Parameters:
         filename:
-            Path to output .roi or .zip file.
+            Path to output ``.roi`` or ``.zip`` file.
         roi:
-            Single ImagejRoi instance or iterable of instances.
+            ROI or ROIs to write.
         name:
-            Optional name(s) for ROI(s) in ZIP file.
+            Names of ROIs in ZIP file.
         mode:
-            File mode ('w' for write, 'x' for exclusive, 'a' for append).
-            Defaults to 'a' for existing files, 'w' for new files.
+            File mode ``'w'`` (write), ``'x'`` (exclusive),
+            or ``'a'`` (append).
+            Defaults to ``'a'`` for existing files, ``'w'`` for new files.
+
+    Raises:
+        TypeError:
+            Name for a single ROI is not a string.
+        ValueError:
+            Multiple ROIs are written to a file that is not a ZIP file,
+            or ``name`` is a string or has fewer items than ``roi``.
 
     """
     filename = os.fspath(filename)
@@ -384,6 +405,7 @@ class ROI_TYPE(enum.IntEnum):
     """Point or multi-point."""
 
     @classmethod
+    @override
     def _missing_(cls, value: object) -> Self | None:
         if not isinstance(value, int | numpy.integer):
             return None
@@ -418,6 +440,7 @@ class ROI_SUBTYPE(enum.IntEnum):
     """Rotated rectangle."""
 
     @classmethod
+    @override
     def _missing_(cls, value: object) -> Self | None:
         if not isinstance(value, int | numpy.integer):
             return None
@@ -502,6 +525,7 @@ class ROI_POINT_TYPE(enum.IntEnum):
     """Circle marker (outline)."""
 
     @classmethod
+    @override
     def _missing_(cls, value: object) -> Self | None:
         if not isinstance(value, int | numpy.integer):
             return None
@@ -518,27 +542,28 @@ class ROI_POINT_SIZE(enum.IntEnum):
     """Undocumented or unknown point size."""
 
     TINY = 1
-    """Tiny marker (1px)."""
+    """Tiny marker (1 pixel)."""
 
     SMALL = 3
-    """Small marker (3px)."""
+    """Small marker (3 pixels)."""
 
     MEDIUM = 5
-    """Medium marker (5px)."""
+    """Medium marker (5 pixels)."""
 
     LARGE = 7
-    """Large marker (7px)."""
+    """Large marker (7 pixels)."""
 
     EXTRA_LARGE = 11
-    """Extra large marker (11px)."""
+    """Extra large marker (11 pixels)."""
 
     XXL = 17
-    """XXL marker (17px)."""
+    """XXL marker (17 pixels)."""
 
     XXXL = 25
-    """XXXL marker (25px)."""
+    """XXXL marker (25 pixels)."""
 
     @classmethod
+    @override
     def _missing_(cls, value: object) -> Self | None:
         if not isinstance(value, int | numpy.integer):
             return None
@@ -549,21 +574,21 @@ class ROI_POINT_SIZE(enum.IntEnum):
 
 
 ROI_COLOR_NONE = b'\x00\x00\x00\x00'
-"""No color or black."""
+"""No color, as four zero bytes."""
 
 
 @dataclass
 class ImagejRoi:
-    """Read and write ImageJ ROI format."""
+    """ImageJ ROI."""
 
     byteorder: Literal['>', '<'] = '>'
-    """Byte order: '>' for big-endian, '<' for little-endian."""
+    """Byte order, ``'>'`` for big-endian or ``'<'`` for little-endian."""
 
     roitype: ROI_TYPE = ROI_TYPE.POLYGON
-    """ROI type (polygon, rect, oval, line, point, etc)."""
+    """ROI type (polygon, rect, oval, line, point, etc.)."""
 
     subtype: ROI_SUBTYPE = ROI_SUBTYPE.UNDEFINED
-    """Subtype for specialized ROIs (text, arrow, ellipse, image, etc)."""
+    """Subtype for specialized ROIs (text, arrow, ellipse, image, etc.)."""
 
     options: ROI_OPTIONS = ROI_OPTIONS.NONE
     """Bit flags for ROI options and features."""
@@ -593,7 +618,12 @@ class ImagejRoi:
     """Number of coordinate pairs."""
 
     stroke_width: int = 0
-    """Stroke width in pixels (also point_size for POINT ROIs version 226+)."""
+    """Stroke width in pixels.
+
+    Also the point size of :py:attr:`~ROI_TYPE.POINT` ROIs with version 226+.
+    See :py:attr:`ImagejRoi.point_size`.
+
+    """
 
     shape_roi_size: int = 0
     """Composite shape data size in floats."""
@@ -605,7 +635,7 @@ class ImagejRoi:
     """Fill color as ARGB bytes."""
 
     arrow_style_or_aspect_ratio: int = 0
-    """Arrow style, aspect ratio for ellipse, or point_type for POINT ROIs."""
+    """Arrow style, ellipse aspect ratio, or point type of POINT ROIs."""
 
     arrow_head_size: int = 0
     """Arrow head size in pixels."""
@@ -626,28 +656,28 @@ class ImagejRoi:
     """Time frame position (1-based, 0 means not set)."""
 
     x1: float = 0.0
-    """First X coordinate for line ROIs or X for subpixel rectangles."""
+    """First X coordinate for line, ellipse, or rotated rectangle ROIs."""
 
     y1: float = 0.0
-    """First Y coordinate for line ROIs or Y for subpixel rectangles."""
+    """First Y coordinate for line, ellipse, or rotated rectangle ROIs."""
 
     x2: float = 0.0
-    """Second X coordinate for line ROIs."""
+    """Second X coordinate for line, ellipse, or rotated rectangle ROIs."""
 
     y2: float = 0.0
-    """Second Y coordinate for line ROIs."""
+    """Second Y coordinate for line, ellipse, or rotated rectangle ROIs."""
 
     xd: float = 0.0
-    """X coordinate for subpixel rectangles (double precision)."""
+    """X coordinate for subpixel rectangles and ovals (double precision)."""
 
     yd: float = 0.0
-    """Y coordinate for subpixel rectangles (double precision)."""
+    """Y coordinate for subpixel rectangles and ovals (double precision)."""
 
     widthd: float = 0.0
-    """Width for subpixel rectangles (double precision)."""
+    """Width for subpixel rectangles and ovals (double precision)."""
 
     heightd: float = 0.0
-    """Height for subpixel rectangles (double precision)."""
+    """Height for subpixel rectangles and ovals (double precision)."""
 
     overlay_label_color: bytes = ROI_COLOR_NONE
     """Overlay label color as ARGB bytes."""
@@ -659,7 +689,7 @@ class ImagejRoi:
     """Group number for grouping related ROIs."""
 
     image_opacity: int = 0
-    """Opacity for image ROIs (0-255)."""
+    """Opacity for image ROIs (0 to 255)."""
 
     image_size: int = 0
     """Embedded image data size in bytes."""
@@ -674,7 +704,7 @@ class ImagejRoi:
     """Text ROI font size in points."""
 
     text_style: int = 0
-    """Text ROI font style flags (bold, italic, etc)."""
+    """Text ROI font style flags (bold, italic, etc.)."""
 
     text_justification: int = 0
     """Text ROI alignment (left, center, right)."""
@@ -704,7 +734,11 @@ class ImagejRoi:
     """Floating point coordinate pairs for subpixel precision."""
 
     multi_coordinates: NDArray[numpy.float32] | None = None
-    """Path data for composite shapes (MOVETO, LINETO, CLOSE operations)."""
+    """Path data for composite shapes.
+
+    Operations are ``MOVETO``, ``LINETO``, and ``CLOSE``.
+
+    """
 
     @classmethod
     def frompoints(
@@ -719,23 +753,26 @@ class ImagejRoi:
         z: int | None = None,
         t: int | None = None,
     ) -> Self:
-        """Return ImagejRoi instance from sequence of Point coordinates.
+        """Return ImagejRoi instance from sequence of points.
 
-        Use floating point coordinates for subpixel precision or values outside
-        the range -5000..60535.
+        Use floating point coordinates for subpixel precision or values
+        outside the range -5000..60535.
 
-        A FREEHAND ROI with options OVERLAY_BACKGROUNDS and OVERLAY_LABELS is
-        returned.
+        A :py:attr:`~ROI_TYPE.FREEHAND` ROI
+        with :py:attr:`~ROI_OPTIONS.OVERLAY_BACKGROUNDS`
+        and :py:attr:`~ROI_OPTIONS.OVERLAY_LABELS`
+        options is returned.
 
         Parameters:
             points:
-                Array-like of shape (n, 2) containing x, y coordinates.
+                Coordinates of shape (n, 2) as x, y pairs.
+                Coordinates are not set if ``None``.
             name:
-                ROI name. Auto-generated if None.
+                ROI name. Auto-generated if ``None``.
             position:
                 Stack position (0-based). Stored as 1-based.
             index:
-                Index for auto-generated name.
+                Index for auto-generated ``name``.
             c:
                 Channel position (0-based). Stored as 1-based.
             z:
@@ -744,7 +781,11 @@ class ImagejRoi:
                 Time frame position (0-based). Stored as 1-based.
 
         Returns:
-            New ImagejRoi instance created from points.
+            ROI created from points.
+
+        Raises:
+            ValueError:
+                Points are empty or not of shape (n, 2).
 
         """
         self = cls()
@@ -819,17 +860,20 @@ class ImagejRoi:
 
         Parameters:
             filename:
-                Path to .roi, .zip, or .tif file.
+                Path to ``.roi``, ``.zip``, or ``.tif`` file.
             min_int_coord:
                 Minimum integer coordinate for unwrapping.
             maxsize:
-                Maximum bytes to read per entry.
+                Maximum size in bytes of file or ZIP entry.
 
         Returns:
-            Single ImagejRoi for .roi files, list of ImagejRoi for .zip/.tif.
+            ROI for ``.roi`` files, or list of ROIs for ``.zip`` and
+            ``.tif`` files.
 
         Raises:
-            ValueError: ROI or ZIP entry is larger than maxsize.
+            ValueError:
+                File or ZIP entry is larger than ``maxsize``,
+                or data is not ImageJ ROI data.
 
         """
         filename = os.fspath(filename)
@@ -901,12 +945,16 @@ class ImagejRoi:
 
         Parameters:
             data:
-                Buffer in ImageJ ROI format.
+                ImageJ ROI data.
             min_int_coord:
                 Minimum integer coordinate for unwrapping.
 
         Returns:
-            ImagejRoi instance decoded from buffer.
+            ROI decoded from data.
+
+        Raises:
+            ValueError:
+                Data is too short or not valid ImageJ ROI data.
 
         """
         data = memoryview(data)
@@ -956,9 +1004,8 @@ class ImagejRoi:
         if self.right < min_int_coord:
             self.right += 65536
 
-        # Handle wrap-around in the ambiguous range [min_int_coord, 0]
-        # Values in this range could be wrapped or genuine negatives
-        # Unwrap if it would create a valid bounding box
+        # values in [min_int_coord, 0] may be wrapped or genuine negatives;
+        # unwrap if that creates a valid bounding box
         # (bottom > top, right > left)
         if min_int_coord <= self.bottom <= 0 and self.bottom < self.top:
             self.bottom += 65536
@@ -1175,16 +1222,23 @@ class ImagejRoi:
     ) -> None:
         """Write ImagejRoi to ROI or ZIP file.
 
-        Existing ZIP files are opened for append.
+        Existing ZIP files are opened for append by default.
 
         Parameters:
             filename:
-                Path to output .roi or .zip file.
+                Path to output ``.roi`` or ``.zip`` file.
             name:
                 ROI name for ZIP file entry.
             mode:
-                File mode {'w', 'x', or 'a'}.
-                For ROI files, 'x' fails if the file exists, else overwrite.
+                File mode ``'w'``, ``'x'``, or ``'a'``.
+                For ROI files, ``'x'`` fails if the file exists,
+                else overwrites.
+
+        Raises:
+            FileExistsError:
+                File exists and ``mode`` is ``'x'``.
+            ValueError:
+                ROI data is invalid, see :py:meth:`tobytes`.
 
         """
         filename = os.fspath(filename)
@@ -1210,7 +1264,12 @@ class ImagejRoi:
         """Return ImagejRoi as bytes.
 
         Returns:
-            Bytes in ImageJ ROI format.
+            Serialized ROI in ImageJ format.
+
+        Raises:
+            ValueError:
+                Coordinate or counter arrays have invalid shape or length,
+                or group is above 255 for version below 229.
 
         """
         result = [b'Iout']
@@ -1371,7 +1430,7 @@ class ImagejRoi:
             msg = f'group {self.group} > 255 requires version >= 229'
             raise ValueError(msg)
 
-        # determine group byte value (use 0 if extended group will be written)
+        # group byte is 0 if an extended group follows
         group_byte = (
             0 if self.version >= 229 and self.group > 255 else self.group
         )
@@ -1396,12 +1455,11 @@ class ImagejRoi:
             )
         )
 
-        # write extended group for version >= 229 if group > 255
         if self.version >= 229 and self.group > 255:
             result.append(struct.pack(self.byteorder + 'H', self.group))
-            result.append(b'\x00' * 10)  # 10 bytes padding
+            result.append(b'\x00' * 10)
         else:
-            result.append(b'\x00' * 12)  # 12 bytes padding
+            result.append(b'\x00' * 12)
 
         if name_length > 0:
             result.append(name)
@@ -1447,14 +1505,15 @@ class ImagejRoi:
     ) -> None:
         """Plot draft of coordinates using matplotlib.
 
-        Coordinates are shifted to the matplotlib imshow convention,
+        Coordinates are shifted to the ``matplotlib`` imshow convention,
         where pixel centers are at integer positions.
         ROIs without stored color are drawn in ImageJ's default yellow.
-        Pass ``color=None`` to use the matplotlib color cycle instead.
+        Pass ``color=None`` to use the ``matplotlib`` color cycle instead.
 
         Parameters:
             ax:
-                Matplotlib axes to plot on. Create new figure if None.
+                Matplotlib axes to plot on.
+                By default, a new figure is created.
             rois:
                 Multiple ROIs to plot together.
             title:
@@ -1462,11 +1521,11 @@ class ImagejRoi:
             bounds:
                 Show bounding rectangle.
             invert_yaxis:
-                Invert Y axis. Auto-determined if None.
+                Invert Y axis. By default, determined automatically.
             show:
-                Call pyplot.show().
+                Call ``matplotlib.pyplot.show``.
             **kwargs:
-                Additional arguments passed to matplotlib plot functions.
+                Arguments passed to ``matplotlib`` plot functions.
 
         """
         fig: Any
@@ -1682,15 +1741,15 @@ class ImagejRoi:
         *,
         multi: bool = False,
     ) -> NDArray[Any] | list[NDArray[Any]]:
-        """Return x, y coordinates as numpy array for display.
+        """Return x, y coordinates as NumPy array for display.
 
         Parameters:
             multi:
                 Return list of coordinate arrays for composite shapes.
 
         Returns:
-            Array of shape (n, 2) with x, y coordinates,
-            or list of such arrays if multi=True.
+            Coordinates of shape (n, 2) as x, y pairs,
+            or list of such arrays if ``multi=True``.
 
         """
         coords: Any
@@ -1752,16 +1811,20 @@ class ImagejRoi:
         return [coords] if multi else coords
 
     def hexcolor(self, b: bytes, /, default: str | None = None) -> str | None:
-        """Return color (bytes) as hex triplet or default if black.
+        """Return color as hex triplet, or default if not set.
 
         Parameters:
             b:
-                Color as 4 ARGB bytes.
+                Color as four ARGB bytes.
             default:
-                Value to return if color is black/none.
+                Value to return if color is not set.
 
         Returns:
-            Hex color string like '#rrggbb', or default if black.
+            Color as ``'#rrggbb'``, or ``default`` if not set.
+
+        Raises:
+            ValueError:
+                Color is not four bytes.
 
         """
         if b == ROI_COLOR_NONE:
@@ -1788,10 +1851,10 @@ class ImagejRoi:
 
         Parameters:
             multi_coordinates:
-                Path data with MOVETO, LINETO, CLOSE operations.
+                Path data with ``MOVETO``, ``LINETO``, ``CLOSE`` operations.
 
         Returns:
-            List of coordinate arrays, one per path segment.
+            Coordinates of each path segment.
 
         """
         coordinates: list[NDArray[numpy.float32]] = []
@@ -1842,15 +1905,20 @@ class ImagejRoi:
     def min_int_coord(value: int | None = None, /) -> int:
         """Return minimum integer coordinate value.
 
-        The default, -5000, is used by ImageJ.
-        A value of -32768 means to use int16 range, 0 means uint16 range.
+        The default, ``-5000``, is used by ImageJ.
+        A value of ``-32768`` means to use int16 range, ``0`` uint16 range.
 
         Parameters:
             value:
-                Minimum coordinate value (-32768 to 0), or None for default.
+                Minimum coordinate value in range -32768 to 0.
+                Defaults to ``-5000``.
 
         Returns:
-            Minimum integer coordinate value (-5000 default).
+            Minimum integer coordinate for unwrapping.
+
+        Raises:
+            ValueError:
+                Value is outside -32768 to 0.
 
         """
         if value is None:
@@ -1901,10 +1969,10 @@ class ImagejRoi:
 
     @property
     def point_type(self) -> ROI_POINT_TYPE:
-        """Point type for POINT ROIs (version 226+).
+        """Point type of POINT ROIs with version 226+.
 
-        Maps to arrow_style_or_aspect_ratio field.
-        Only meaningful for ROI_TYPE.POINT.
+        Maps to the :py:attr:`arrow_style_or_aspect_ratio` attribute.
+        Only meaningful for :py:attr:`ROI_TYPE.POINT`.
 
         """
         return ROI_POINT_TYPE(self.arrow_style_or_aspect_ratio)
@@ -1917,9 +1985,10 @@ class ImagejRoi:
 
     @property
     def point_size(self) -> ROI_POINT_SIZE:
-        """Point size for POINT ROIs (version 226+).
+        """Point size of POINT ROIs with version 226+.
 
-        Maps to stroke_width field. Only meaningful for ROI_TYPE.POINT.
+        Maps to the :py:attr:`stroke_width` attribute.
+        Only meaningful for :py:attr:`ROI_TYPE.POINT`.
 
         """
         return ROI_POINT_SIZE(self.stroke_width)
@@ -1932,9 +2001,10 @@ class ImagejRoi:
 
     @property
     def image(self) -> NDArray[Any] | None:
-        """Decoded image as numpy array for IMAGE subtype ROIs.
+        """Decoded image array for IMAGE subtype ROIs, if any.
 
-        Image is None if no image data is stored in file or decoding failed.
+        Image is ``None`` if no image data is stored in file
+        or decoding failed.
 
         """
         if self.image_data is None:
@@ -1982,7 +2052,7 @@ class ImagejRoi:
 
     @property
     def properties(self) -> dict[str, Any]:
-        """Decoded props field as dictionary."""
+        """Decoded :py:attr:`props` field as dictionary."""
         val: Any
         props = {}
         for line in self.props.splitlines():
@@ -2016,9 +2086,10 @@ class ImagejRoi:
 
     @property
     def utf16(self) -> str:
-        """UTF-16 codec depending on byteorder."""
+        """UTF-16 codec depending on byte order."""
         return 'utf-16' + ('be' if self.byteorder == '>' else 'le')
 
+    @override
     def __hash__(self) -> int:
         """Return hash of serialized ImagejRoi.
 
@@ -2036,10 +2107,11 @@ class ImagejRoi:
             )
         )
 
+    @override
     def __eq__(self, other: object) -> bool:
-        """Return True if two ImagejRoi serialize to the same bytes.
+        """Return ``True`` if two ROIs serialize to the same bytes and bounds.
 
-        ROIs with different byteorder compare unequal.
+        ROIs with different byte order compare unequal.
 
         """
         return (
@@ -2051,6 +2123,7 @@ class ImagejRoi:
             and self.bottom == other.bottom
         )
 
+    @override
     def __repr__(self) -> str:
         info = [f'{self.__class__.__name__}(']
         for name, value in self.__dict__.items():
@@ -2077,11 +2150,11 @@ def scale_text(
 
     Parameters:
         text:
-            Matplotlib text object to scale.
+            Text to scale.
         width:
             Target width in data coordinates.
         offset:
-            Optional offset tuple (x, y).
+            Additional offset in x and y, in points.
 
     """
     from matplotlib.patheffects import AbstractPathEffect
@@ -2101,13 +2174,14 @@ def scale_text(
             self._width = width
             self._xyoffset = offset
 
+        @override
         def draw_path(
             self,
             renderer: Any,
             gc: Any,
             tpath: Any,
             affine: Any,
-            rgbFace: Any = None,  # noqa: N803
+            rgbFace: Any = None,
         ) -> None:
             ax = self._text.axes
             renderer = ax.get_figure().canvas.get_renderer()
@@ -2129,12 +2203,12 @@ def oval(rect: ArrayLike, /, points: int = 33) -> NDArray[numpy.float32]:
 
     Parameters:
         rect:
-            Bounding rectangle as [[left, top], [right, bottom]].
+            Bounding rectangle as ``[[left, top], [right, bottom]]``.
         points:
             Number of points to generate around oval.
 
     Returns:
-        Array of shape (points, 2) with x, y coordinates.
+        Coordinates of shape (points, 2) as x, y pairs.
 
     """
     arr = numpy.asarray(rect, dtype=numpy.float32)
@@ -2159,7 +2233,7 @@ def indent(*args: Any, sep: str = '', end: str = '') -> str:
             String appended at end.
 
     Returns:
-        Indented string representation.
+        Joined and indented text.
 
     """
     text: str = (sep + '\n').join(
@@ -2179,10 +2253,11 @@ def enumstr(v: enum.Enum | None, /) -> str:
     """Return IntEnum or IntFlag as str.
 
     Parameters:
-        v: Enum value to convert to string.
+        v:
+            Enum value to convert to string.
 
     Returns:
-        String representation of enum value.
+        Representation of enum value.
 
     """
     # repr() and str() of enums are type, value, and version dependent
@@ -2205,24 +2280,26 @@ def logger() -> logging.Logger:
     """Return logger for roifile module.
 
     Returns:
-        Logger instance for 'roifile' module.
+        Logger named ``'roifile'``.
 
     """
     return logging.getLogger('roifile')
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Roifile command line usage main function.
+    """Run command line interface.
 
     Show all ImageJ ROIs in file or all files in directory::
 
         python -m roifile file_or_directory
 
     Parameters:
-        argv: Command line arguments. Uses sys.argv if None.
+        argv:
+            Command line arguments including program name.
+            By default, use ``sys.argv``.
 
     Returns:
-        Exit code (0 for success).
+        Exit status code, ``0`` for success.
 
     """
     from glob import glob
